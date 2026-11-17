@@ -79,6 +79,8 @@ pub struct Settings {
     pub embed_input_max_age: f64,
     /// Seconds a revealed round's tasks are released over, one by one, so miners see a steady supply rather than whole rounds at once.
     pub release_spread: f64,
+    /// Released tasks are dealt among recent askers instead of going to the first claim.
+    pub fair_draw: bool,
     pub task_urls: usize,
     pub embed_tasks: bool,
     pub embed_model: String,
@@ -192,6 +194,7 @@ impl Settings {
             embed_queue_target: number("TASK_API_EMBED_QUEUE_TARGET", 100)?,
             embed_input_max_age: number("TASK_API_EMBED_INPUT_MAX_AGE_S", 72_000.0)?,
             release_spread: number("TASK_API_RELEASE_SPREAD_S", 60.0)?,
+            fair_draw: text("TASK_API_FAIR_DRAW", "1") == "1",
             task_urls: number("TASK_API_TASK_URLS", 1_000)?,
             embed_tasks,
             embed_model,

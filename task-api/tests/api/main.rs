@@ -3,6 +3,7 @@
 mod chain;
 mod checks;
 mod embed;
+mod fairness;
 mod fakechain;
 mod harness;
 mod limits;

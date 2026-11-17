@@ -63,6 +63,11 @@ static DISCARD: LazyLock<Script> = LazyLock::new(|| Script::new(concat!(include_
 static COMPLETE: LazyLock<Script> = LazyLock::new(|| Script::new(concat!(include_str!("lua/inflight.lua"), include_str!("lua/complete.lua"))));
 static START: LazyLock<Script> = LazyLock::new(|| Script::new(include_str!("lua/start.lua")));
 static RESTORE: LazyLock<Script> = LazyLock::new(|| Script::new(include_str!("lua/restore.lua")));
+static DRAW: LazyLock<Script> = LazyLock::new(|| Script::new(include_str!("lua/draw.lua")));
+/// A claim keeps its hotkey in the draw this long; above the 10 s a QUEUE_EMPTY asks a miner to wait.
+const DRAW_WINDOW_S: f64 = 12.0;
+/// Dealt tasks not claimed within this go back to the ready queue.
+const DRAW_KEEP_S: f64 = 15.0;
 static RELEASE: LazyLock<Script> = LazyLock::new(|| Script::new(include_str!("lua/release.lua")));
 static VOPEN_PICKED: LazyLock<Script> = LazyLock::new(|| Script::new(include_str!("lua/vopen_picked.lua")));
 static VOPEN_COUNT: LazyLock<Script> = LazyLock::new(|| Script::new(include_str!("lua/vopen_count.lua")));
@@ -196,11 +201,33 @@ pub struct TaskQueue {
     pub claim_ttl: f64,
     pub ready: String,
     pub held: String,
+    pub fair_draw: bool,
 }
 
 impl TaskQueue {
     pub fn new(kind: &'static str, claim_ttl: f64) -> Self {
-        TaskQueue { kind, claim_ttl, ready: ready_key(kind), held: held_key(kind) }
+        TaskQueue { kind, claim_ttl, ready: ready_key(kind), held: held_key(kind), fair_draw: false }
+    }
+
+    pub fn drawn(mut self, fair_draw: bool) -> Self {
+        self.fair_draw = fair_draw;
+        self
+    }
+
+    fn wants(&self) -> String {
+        format!("{}:wants", self.ready)
+    }
+
+    fn want(&self) -> String {
+        format!("{}:want", self.ready)
+    }
+
+    fn assigned(&self) -> String {
+        format!("{}:assigned", self.ready)
+    }
+
+    fn dealt_prefix(&self) -> String {
+        format!("{}:dealt:", self.ready)
     }
 
     /// Queues a revealed round's tasks in its order, released one by one over `spread` seconds from `now`, or all at once when it is 0.
@@ -231,13 +258,30 @@ impl TaskQueue {
 
     /// Tasks queued, released or not yet.
     pub async fn depth(&self, redis: &Redis) -> Result<i64> {
-        let (ready, held): (i64, i64) = redis::pipe().zcard(&self.ready).zcard(&self.held).query_async(&mut redis.clone()).await?;
-        Ok(ready + held)
+        let (ready, held, dealt): (i64, i64, i64) =
+            redis::pipe().zcard(&self.ready).zcard(&self.held).zcard(self.assigned()).query_async(&mut redis.clone()).await?;
+        Ok(ready + held + dealt)
     }
 
     /// Moves held tasks whose time has come into the ready queue at their rank; how many.
     pub async fn release_due(&self, redis: &Redis, now: f64, limit: usize) -> Result<usize> {
-        Ok(RELEASE.key(&self.held).key(&self.ready).key(rank_key(&self.held)).arg(number(now)).arg(limit).invoke_async(&mut redis.clone()).await?)
+        let moved: usize = RELEASE.key(&self.held).key(&self.ready).key(rank_key(&self.held)).arg(number(now)).arg(limit).invoke_async(&mut redis.clone()).await?;
+        if self.fair_draw {
+            let _: i64 = DRAW
+                .key(&self.ready)
+                .key(self.wants())
+                .key(self.want())
+                .key(self.assigned())
+                .arg(number(now))
+                .arg(number(DRAW_WINDOW_S))
+                .arg(number(DRAW_KEEP_S))
+                .arg(self.dealt_prefix())
+                .arg(self.kind)
+                .arg(rand::random::<u32>())
+                .invoke_async(&mut redis.clone())
+                .await?;
+        }
+        Ok(moved)
     }
 
     pub async fn in_flight(&self, redis: &Redis, hotkey: &str) -> Result<i64> {
@@ -251,8 +295,20 @@ impl TaskQueue {
     /// Up to `count` tasks, as far as the miner's crawling and waiting limits allow.
     pub async fn claim(&self, redis: &Redis, hotkey: &str, budget: i64, waiting_limit: i64, count: i64, now: f64) -> Result<Result<Vec<Claim>, Refusal>> {
         let mut redis = redis.clone();
+        let queue = if self.fair_draw {
+            let _: () = redis::pipe()
+                .zadd(self.wants(), hotkey, number(now))
+                .ignore()
+                .hset(self.want(), hotkey, format!("{budget}|{count}"))
+                .ignore()
+                .query_async(&mut redis)
+                .await?;
+            format!("{}{hotkey}", self.dealt_prefix())
+        } else {
+            self.ready.clone()
+        };
         let found: Vec<Reply> = CLAIM
-            .key(&self.ready)
+            .key(&queue)
             .key(CLAIMS)
             .key(inflight_key(self.kind, hotkey))
             .key(waiting_key(self.kind, hotkey))
@@ -274,15 +330,22 @@ impl TaskQueue {
             "waiting" => Err(Refusal::new("WAITING_FOR_VERDICTS", json!({"waiting": first(), "limit": waiting_limit}))),
             "held" => Err(Refusal::new("ALREADY_HELD", json!({"depth": self.depth(&redis).await?, "held": first()}))),
             "empty" => Err(Refusal::new("QUEUE_EMPTY", json!({"depth": self.depth(&redis).await?}))),
-            _ => Ok(found[1..]
-                .chunks(3)
-                .map(|claim| Claim {
-                    task_id: text(&claim[0]).unwrap_or_default(),
-                    payload: parsed(text(&claim[1])).unwrap_or(Value::Null),
-                    expires_at: now + self.claim_ttl,
-                    seq: int(&claim[2]).unwrap_or(0),
-                })
-                .collect()),
+            _ => {
+                let claims: Vec<Claim> = found[1..]
+                    .chunks(3)
+                    .map(|claim| Claim {
+                        task_id: text(&claim[0]).unwrap_or_default(),
+                        payload: parsed(text(&claim[1])).unwrap_or(Value::Null),
+                        expires_at: now + self.claim_ttl,
+                        seq: int(&claim[2]).unwrap_or(0),
+                    })
+                    .collect();
+                if self.fair_draw {
+                    let ids: Vec<&str> = claims.iter().map(|c| c.task_id.as_str()).collect();
+                    let _: () = redis::pipe().zrem(self.assigned(), &ids).ignore().hdel(format!("{}:to", self.assigned()), &ids).ignore().query_async(&mut redis).await?;
+                }
+                Ok(claims)
+            }
         })
     }
 
