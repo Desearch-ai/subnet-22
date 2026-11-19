@@ -80,6 +80,11 @@ async fn authenticate(state: &State, headers: &HeaderMap, method: &str, path: &s
             return Err(ApiError::PollLimited(wait));
         }
     }
+    if crate::http::is_finish(path) {
+        if let Some(wait) = state.finish_wait(hotkey) {
+            return Err(ApiError::retry(429, "too many completions and abandons, retry", &wait.ceil().to_string()));
+        }
+    }
     // Claimed last so unauthenticated requests cannot fill the nonce cache.
     if !state.set_once(&format!("nonce:{hotkey}:{nonce}"), "1", NONCE_TTL_S).await? {
         return Err(ApiError::status(401, "nonce already used"));

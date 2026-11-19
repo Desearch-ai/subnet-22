@@ -162,6 +162,8 @@ pub fn settings(data: PathBuf, endpoint: &str) -> Settings {
         reads_per_minute: 100_000,
         log_reads_per_minute: 100_000,
         failed_writes_per_minute: 30,
+        finishes_per_minute: 100_000,
+        failed_finishes_per_minute: 30,
         max_upload: 100_000_000,
         max_backlog: 43_200.0,
         max_attempts: 3,

@@ -342,7 +342,21 @@ pub async fn complete(
     let arrived = now();
     let signed = Signed { headers: &headers, method: "POST", uri: &uri, body: &body, peer };
     let who = signed.caller(&state).await?;
-    let report = CompleteBody::parse(&json_body(&body)?)?;
+    let hotkey = who.hotkey.clone();
+    let answer = complete_as(state.clone(), who, task_id, &body, arrived).await;
+    counted(&state, &hotkey, answer)
+}
+
+/// A refusal for a task the hotkey does not hold counts toward its failed-finish limit.
+fn counted(state: &State, hotkey: &str, answer: Answer) -> Answer {
+    if matches!(answer, Err(ApiError::Status { status: 409, .. })) {
+        state.finish_denied(hotkey);
+    }
+    answer
+}
+
+async fn complete_as(state: Arc<State>, who: Caller, task_id: String, body: &[u8], arrived: f64) -> Answer {
+    let report = CompleteBody::parse(&json_body(body)?)?;
     let holds = state.claim_holder(&task_id).await?.as_deref() == Some(who.hotkey.as_str());
     if !holds && completed_by(&state, &task_id, &who.hotkey).await?.is_none() {
         return Err(ApiError::status(409, "you do not hold this claim"));
@@ -496,11 +510,17 @@ pub async fn abandon(
     body: Bytes,
 ) -> Answer {
     let who = Signed { headers: &headers, method: "POST", uri: &uri, body: &body, peer }.caller(&state).await?;
-    let payload = state.payload(&task_id).await?.unwrap_or_else(|| json!({}));
-    let kind = kind_of(&payload).to_string();
+    let hotkey = who.hotkey.clone();
+    let answer = abandon_as(state.clone(), who, task_id).await;
+    counted(&state, &hotkey, answer)
+}
+
+async fn abandon_as(state: Arc<State>, who: Caller, task_id: String) -> Answer {
     if state.claim_holder(&task_id).await?.as_deref() != Some(who.hotkey.as_str()) {
         return Err(ApiError::status(409, "you do not hold this claim"));
     }
+    let payload = state.payload(&task_id).await?.unwrap_or_else(|| json!({}));
+    let kind = kind_of(&payload).to_string();
     let forgiven = lifecycle::held_through_restart(&state, state.tasks(&kind).claim_ttl, queues::claim_expiry(&state.redis, &task_id).await?);
     // A completion still running decides first; a finished one leaves nothing to abandon.
     let lock = hold_completion(&state, &task_id, &who.hotkey).await?;

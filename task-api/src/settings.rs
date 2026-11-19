@@ -11,6 +11,8 @@ use crate::queues::ACTIVE_S;
 use crate::rounds::{CLAIM_TTL_S, EMBED_CLAIM_TTL_S};
 use crate::sampling::{CHECKS_PER_HOUR, EMBED_CHECKS_PER_HOUR, EMBED_SHARE, SHARE};
 
+const FINISHES_PER_MINUTE_DEFAULT: i64 = 240;
+const FAILED_FINISHES_PER_MINUTE_DEFAULT: i64 = 30;
 const DEFAULT_ORIGINS: &str = "http://localhost:5173,http://localhost:8081,http://127.0.0.1:5173,http://127.0.0.1:8081";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,6 +61,8 @@ pub struct Settings {
     pub reads_per_minute: i64,
     pub log_reads_per_minute: i64,
     pub failed_writes_per_minute: i64,
+    pub finishes_per_minute: i64,
+    pub failed_finishes_per_minute: i64,
     pub max_upload: u64,
     pub max_backlog: f64,
     pub max_attempts: i64,
@@ -173,6 +177,8 @@ impl Settings {
             reads_per_minute: number("TASK_API_READS_PER_MINUTE", 120)?,
             log_reads_per_minute: number("TASK_API_LOG_READS_PER_MINUTE", 60)?,
             failed_writes_per_minute: number("TASK_API_FAILED_WRITES_PER_MINUTE", 30)?,
+            finishes_per_minute: number("TASK_API_FINISHES_PER_MINUTE", FINISHES_PER_MINUTE_DEFAULT)?,
+            failed_finishes_per_minute: number("TASK_API_FAILED_FINISHES_PER_MINUTE", FAILED_FINISHES_PER_MINUTE_DEFAULT)?,
             max_upload: number("TASK_API_MAX_UPLOAD_BYTES", 100_000_000)?,
             max_backlog: number("TASK_API_MAX_BACKLOG_S", 21_600.0)?,
             max_attempts: number("TASK_API_MAX_ATTEMPTS", 3)?,

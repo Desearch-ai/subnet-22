@@ -199,3 +199,27 @@ async fn a_claim_over_its_poll_rate_is_refused_before_its_nonce_is_stored() {
     let nonces: Vec<String> = h.redis.clone().keys(format!("nonce:{}:*", h.miner.ss58())).await.unwrap();
     assert_eq!(nonces.len(), 1);
 }
+
+async fn finish(client: &crate::harness::Client, i: u32, action: &str) -> u16 {
+    let path = format!("/v1/tasks/{i:032x}/{action}");
+    client.post(&path, json!({"key": "x", "rows": 1, "ok": 1, "errors": 0, "bytes": 1})).await.err().map_or(200, |r| r.status)
+}
+
+#[tokio::test]
+async fn a_hotkey_that_keeps_finishing_tasks_it_does_not_hold_is_refused() {
+    let h = Harness::with(|s| s.failed_finishes_per_minute = 3).await;
+    let mut answers = Vec::new();
+    for (i, action) in ["complete", "abandon", "complete", "abandon", "complete"].into_iter().enumerate() {
+        answers.push(finish(&h.miner, i as u32, action).await);
+    }
+    assert_eq!(answers, [409, 409, 409, 429, 429]);
+    assert_eq!(finish(&h.rival, 9, "abandon").await, 409, "another hotkey keeps its own count");
+}
+
+#[tokio::test]
+async fn a_hotkey_over_its_finish_rate_waits_for_the_next_minute() {
+    let h = Harness::with(|s| s.finishes_per_minute = 2).await;
+    let statuses = [finish(&h.miner, 1, "abandon").await, finish(&h.miner, 2, "complete").await, finish(&h.miner, 3, "abandon").await];
+    assert_eq!(statuses, [409, 409, 429]);
+    assert!(h.rival.claim().await["refusal"]["code"] != "RATE_LIMITED", "claims are counted apart");
+}

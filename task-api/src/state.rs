@@ -283,6 +283,19 @@ impl State {
         (failed >= self.settings.failed_writes_per_minute).then(|| MINUTE as i64 - (at % MINUTE) as i64)
     }
 
+    /// Seconds a hotkey waits before it may complete or abandon again, None while it may.
+    pub fn finish_wait(&self, hotkey: &str) -> Option<f64> {
+        let at = now();
+        if self.gate.count(&format!("finish-denied:{hotkey}"), MINUTE, at) >= self.settings.failed_finishes_per_minute {
+            return Some((MINUTE - at % MINUTE).max(0.01));
+        }
+        self.gate.take(&format!("finish:{hotkey}"), MINUTE, self.settings.finishes_per_minute, at)
+    }
+
+    pub fn finish_denied(&self, hotkey: &str) {
+        self.gate.take(&format!("finish-denied:{hotkey}"), MINUTE, i64::MAX, now());
+    }
+
     pub fn write_denied(&self, ip: &str) {
         self.gate.take(&format!("denied:{ip}"), MINUTE, i64::MAX, now());
     }

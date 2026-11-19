@@ -118,6 +118,11 @@ impl IntoResponse for ApiError {
     }
 }
 
+/// A completion or a hand-back, limited per hotkey.
+pub fn is_finish(path: &str) -> bool {
+    path.starts_with("/v1/tasks/") && (path.ends_with("/complete") || path.ends_with("/abandon"))
+}
+
 /// A claim finds no tasks; anything else is asked to retry.
 pub fn unavailable(path: &str) -> Response {
     if path == CLAIM_PATH {
