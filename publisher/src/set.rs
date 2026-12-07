@@ -3,6 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use anyhow::{anyhow, bail, Result};
+use desearch::canonical::canonicalize;
 use desearch::time::{civil_from_days, days_from_civil};
 use serde_json::Value;
 
@@ -126,8 +127,10 @@ pub struct Set {
     undated_articles: bool,
     /// Undated hub pages of news sites with `hubs` are in.
     hub_pages: Option<HubPages>,
-    /// Pages the set takes by their exact URL, whatever their host's rule says.
+    /// Pages the set takes by their URL, whatever their host's rule says.
     pages: HashSet<String>,
+    /// Every form a listed URL's row is published under: canonical, and without a default port.
+    page_forms: HashSet<String>,
 }
 
 impl Set {
@@ -198,7 +201,8 @@ impl Set {
             }
             other => bail!("pages {other} is not a list of URLs"),
         };
-        Ok(Set { built: file["built"].as_str().map(String::from), sites, references, undated_articles, hub_pages, pages })
+        let page_forms = pages.iter().flat_map(|url: &String| page_forms(url)).collect();
+        Ok(Set { built: file["built"].as_str().map(String::from), sites, references, undated_articles, hub_pages, pages, page_forms })
     }
 
     /// The listed host a host is, or is nearest under, and its rule.
@@ -222,7 +226,7 @@ impl Set {
     }
 
     fn entry(&self, host: &str) -> Option<(&str, &(Rule, Class))> {
-        let host = host_of(host);
+        let host = host_of(without_port(host));
         let mut rest = host.as_str();
         loop {
             if let Some((listed, entry)) = self.sites.get_key_value(rest) {
@@ -232,9 +236,9 @@ impl Set {
         }
     }
 
-    /// Whether `url` is on the pages list, which takes it whatever its language.
+    /// Whether `url` is on the pages list in any form its row is published under, which takes it whatever its language.
     pub fn listed(&self, url: &str) -> bool {
-        self.pages.contains(url)
+        self.pages.contains(url) || page_forms(url).iter().any(|form| self.page_forms.contains(form))
     }
 
     /// Whether the crawled page at `url` is in, by the rule of its host's entry, and how.
@@ -244,7 +248,7 @@ impl Set {
 
     /// Whether the page at `url`, from the bulk feed or crawled, is in, as a listed page or by the rule of its host's entry, and how.
     pub fn admit_from(&self, url: &str, published: &str, page_type: Option<&str>, bulk: bool) -> Result<Admitted, Refusal> {
-        if self.pages.contains(url) {
+        if self.listed(url) {
             return Ok(Admitted::ByRule);
         }
         let (host, path) = split_url(url);
@@ -278,6 +282,37 @@ impl Set {
 }
 
 /// A URL's host and its path from the first `/`, without the query or fragment.
+/// The forms a listed URL's row can be published under: as given, canonical, and either without a default port.
+pub fn page_forms(url: &str) -> Vec<String> {
+    let mut forms = vec![url.to_string()];
+    if let Ok(canonical) = canonicalize(url) {
+        forms.push(canonical);
+    }
+    let portless: Vec<String> = forms.iter().filter_map(|form| without_default_port(form)).collect();
+    forms.extend(portless);
+    forms
+}
+
+/// The URL without an explicit default port (`:443` on https, `:80` on http).
+pub fn without_default_port(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let port = match scheme.to_ascii_lowercase().as_str() {
+        "https" => ":443",
+        "http" => ":80",
+        _ => return None,
+    };
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let host = rest[..end].strip_suffix(port)?;
+    Some(format!("{scheme}://{host}{}", &rest[end..]))
+}
+
+/// A key host without its port: page keys keep an explicit port, set hosts never carry one.
+fn without_port(host: &str) -> &str {
+    let Some((bare, port)) = host.rsplit_once(':') else { return host };
+    let digits = !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit());
+    if digits && !bare.is_empty() && (bare.ends_with(']') || !bare.contains(':')) { bare } else { host }
+}
+
 fn split_url(url: &str) -> (&str, &str) {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let rest = &rest[..rest.find(['?', '#']).unwrap_or(rest.len())];
@@ -519,6 +554,31 @@ mod tests {
         for bad in [&br#"{"pages": "https://a.example/", "sites": []}"#[..], br#"{"pages": [1], "sites": []}"#] {
             assert!(Set::parse(bad).is_err(), "{}", String::from_utf8_lossy(bad));
         }
+    }
+
+    #[test]
+    fn a_listed_url_is_in_under_the_canonical_form_its_row_is_published_under() {
+        let set = Set::parse(
+            br#"{"pages": ["https://x.org/a?b=1,2&utm_source=q&hl#top", "https://eia.gov:443/t?id=9"], "sites": [
+                {"host": "landing.example", "rule": "landing"}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(set.admit("https://x.org/a?b=1%2C2&hl=", "", None), Ok(Admitted::ByRule), "the stored canonical form of a listed URL");
+        assert_eq!(set.admit("https://x.org/a?b=1,2&utm_source=q&hl#top", "", None), Ok(Admitted::ByRule), "the listed string itself");
+        assert_eq!(set.admit("https://x.org/a?b=1%2C3", "", None), Err(Refusal::Unlisted));
+        assert!(set.listed("https://x.org/a?b=1%2C2&hl="));
+        assert_eq!(set.admit("https://eia.gov/t?id=9", "", None), Ok(Admitted::ByRule), "a listed URL with a default port, stored without it");
+        assert_eq!(set.admit("https://eia.gov:443/t?id=9", "", None), Ok(Admitted::ByRule));
+        assert_eq!(without_default_port("https://x.org:2087/a"), None);
+    }
+
+    #[test]
+    fn a_key_host_with_a_port_has_its_host_s_class() {
+        let set = Set::parse(br#"{"sites": [{"host": "eia.gov", "rule": "whole", "why": ["reference"]}]}"#).unwrap();
+        assert_eq!(set.class("eia.gov:443"), set.class("eia.gov"));
+        assert!(set.site("eia.gov:443").is_some());
+        assert_eq!(without_port("[2001:db8::1]:443"), "[2001:db8::1]");
     }
 
     #[test]
