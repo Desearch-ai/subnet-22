@@ -54,7 +54,7 @@ static ERROR_TITLE: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)^(?:404(?: error)?(?: ?[-:|–]? ?(?:page )?not found)?|(?:page )?not found|error(?: \d{3})?",
         r"|an error (?:has )?occurred|access denied|forbidden|just a moment|attention required",
         r"|are you a (?:human|robot)\??|security check|site (?:is )?(?:under )?maintenance",
-        r"|under construction|coming soon)$",
+        r"|under construction|coming soon|client challenge|making sure you.re not a bot|verifying your browser)$",
     ))
     .unwrap()
 });
@@ -63,6 +63,8 @@ static ERROR_TEXT: LazyLock<Regex> = LazyLock::new(|| {
         r"(?i)page (?:you (?:are|were) looking for|cannot be found|could not be found|not found|doesn.t exist)",
         r"|enable javascript and cookies|checking (?:if the site connection is secure|your browser)",
         r"|verify you are (?:a )?human|access to this page has been denied|the requested url was not found",
+        r"|a required part of this site couldn.t load|making sure you.re not a bot|protected by anubis",
+        r"|automated bot check|unavailable in your location|complete the check below to continue",
     ))
     .unwrap()
 });
