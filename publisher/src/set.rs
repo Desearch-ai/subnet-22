@@ -308,10 +308,9 @@ pub fn without_default_port(url: &str) -> Option<String> {
 
 /// A key host without its port: page keys keep an explicit port, set hosts never carry one.
 fn without_port(host: &str) -> &str {
-    match host.rsplit_once(':') {
-        Some((bare, port)) if !bare.is_empty() && (bare.ends_with(']') || !bare.contains(':')) && !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => bare,
-        _ => host,
-    }
+    let Some((bare, port)) = host.rsplit_once(':') else { return host };
+    let digits = !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit());
+    if digits && !bare.is_empty() && (bare.ends_with(']') || !bare.contains(':')) { bare } else { host }
 }
 
 fn split_url(url: &str) -> (&str, &str) {
