@@ -700,3 +700,53 @@ fn a_retired_file_that_cannot_be_deleted_stays_listed_and_goes_on_a_later_cycle(
     assert_eq!(report.delete_failed, 0);
     assert!(!compactor::load_manifests(&store, "current/", 4).unwrap()[shard].retired.iter().any(|r| r.key == retired));
 }
+
+#[test]
+fn a_wall_fetched_after_a_page_leaves_the_page_standing_and_a_later_page_replaces_both() {
+    let row = |task: &str, seq: i64, fetched_at: &str, title: &str, text: &str| {
+        let mut record = record("https://docs.example/api", fetched_at, task, text);
+        record.title = title.to_string();
+        PageRow { key: page_key(&record.url).unwrap(), removed: false, change_seq: seq, version: record_version(&record), published_at: String::new(), record }
+    };
+    let good = row("t1", 2, "2026-12-01T00:00:00+00:00", "API", &"The API lists every call with its arguments and return values. ".repeat(10));
+    let wall = row("t2", 3, "2026-12-07T00:00:00+00:00", "Making sure you're not a bot!", "Making sure you're not a bot!\nProtected by Anubis From Techaro.");
+    let gone = row("t3", 4, "2026-12-08T00:00:00+00:00", "404 Not Found", "Page not found.");
+    let none = Withdrawals::new();
+    assert_eq!(current::merge(vec![good.clone(), wall.clone()], &none, false)[0].record.task_id, "t1", "the wall leaves the page");
+    assert_eq!(current::merge(vec![wall.clone()], &none, false)[0].record.task_id, "t2", "a wall with nothing before it stands");
+    let both = current::merge(vec![good.clone(), wall.clone()], &none, false);
+    let mut later = both;
+    later.push(gone.clone());
+    assert_eq!(current::merge(later, &none, false)[0].record.task_id, "t3", "a page saying it is gone still replaces it");
+    let withdrawn: Withdrawals = [("t1".to_string(), 5)].into();
+    assert!(current::merge(vec![good, wall], &withdrawn, false).is_empty(), "the standing page's take-back takes it down, as before");
+}
+
+#[test]
+fn the_compacted_state_matches_a_plain_fold_of_a_log_with_walls() {
+    let root = scratch("fold-walls");
+    let mut log = Log::new(root.join("bucket"));
+    let store = LocalStore { root: root.join("bucket") };
+    compactor::start_empty(&store, "current/", 0, 4).unwrap();
+    let mut settings = settings(root.join("work"));
+    (settings.fanout, settings.merge_ratio) = (2, 3.0);
+    let url = |i: usize| format!("https://docs.example/fold-{i}");
+    for round in 0..8usize {
+        let task = format!("t{round}");
+        let mut changes: Vec<Change> = (0..30)
+            .map(|i| {
+                let text = if (i + round) % 3 == 0 { "Making sure you're not a bot!\nProtected by Anubis From Techaro.".to_string() } else { format!("{task}-{i}") };
+                page(&url((i * 7 + round * 3) % 40), &format!("2026-10-08T{:02}:00:00+00:00", 10 + (round + i) % 9), &task, &text)
+            })
+            .collect();
+        changes.push(removed(&url(round * 5)));
+        if round == 5 {
+            changes.push(Change::task_withdrawn("t3", "2026-10-08T15:00:00+00:00"));
+        }
+        log.append(&changes);
+        compactor::cycle(&store, &settings, 1_000.0 * round as f64).unwrap();
+    }
+    let compared = compactor::compare_log(&store, "current/", &(0..SHARDS), 4).unwrap();
+    assert!(compared.log_pages > 20);
+    assert_eq!((compared.missing, compared.extra, compared.other_version), (vec![], vec![], vec![]));
+}
