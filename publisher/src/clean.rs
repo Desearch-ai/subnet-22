@@ -369,6 +369,11 @@ pub fn junk(url: &str, title: &str, text: &str) -> Option<&'static str> {
     None
 }
 
+/// Whether a page is junk to embed: a listed page is junk only as an error page.
+pub fn junk_for(url: &str, title: &str, text: &str, listed: bool) -> bool {
+    junk(url, title, text).is_some_and(|kind| kind != "utility" || !listed)
+}
+
 /// A utility page's path: its segment alone, or under a locale or a site-section parent.
 fn utility_path(path: &str) -> bool {
     let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
@@ -696,5 +701,15 @@ mod tests {
         assert!(tables.reload());
         assert_eq!(tables.get("a.com").unwrap().level(3), 0);
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_listed_utility_page_is_no_junk_and_a_listed_error_page_is() {
+        let text = "The water body record lists every fish species stocked in the lake since 1950. ".repeat(5);
+        assert!(junk_for("https://x.org/a?print=1", "Lake records", &text, false));
+        assert!(!junk_for("https://x.org/a?print=1", "Lake records", &text, true));
+        assert!(!junk_for("https://x.org/tos", "Terms of Service", &text, true));
+        assert!(junk_for("https://x.org/gone", "404 Not Found", "Page not found.", true));
+        assert!(!junk_for("https://x.org/a", "Lake records", &text, false));
     }
 }
