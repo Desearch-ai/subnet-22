@@ -3312,7 +3312,9 @@ impl Planner {
 
     fn admitted(&self, record: &Record) -> bool {
         let listed = self.set.as_ref().is_some_and(|set| set.listed(&record.url));
-        (listed || lang_wanted(&self.settings.langs, lang::page_lang(&record.lang, &record.text))) && record.text.chars().count() >= self.settings.min_chars
+        let chars = record.text.chars().count();
+        let long_enough = chars >= self.settings.min_chars || (listed && chars >= clean::LISTED_MIN_CHARS && clean::short_page_reads(&record.title, &record.text));
+        (listed || lang_wanted(&self.settings.langs, lang::page_lang(&record.lang, &record.text))) && long_enough
     }
 
     /// Whether the host or a domain it is under is on the exclusion list.
