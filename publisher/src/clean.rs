@@ -369,6 +369,44 @@ pub fn junk(url: &str, title: &str, text: &str) -> Option<&'static str> {
     None
 }
 
+/// The text a page on the set's pages list needs: a stat line or a cast list can be the whole answer.
+pub const LISTED_MIN_CHARS: usize = 100;
+
+static WALL: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        "(?i)client challenge|a required part of this site couldn.t load|making sure you.re not a bot|protected by anubis\
+         |verifying your browser|complete the check below|automated bot check|unavailable in your location|error 451\
+         |enable javascript|checking your browser|verify you are (?:a )?human|access denied|just a moment\
+         |uses cookies|accept (?:all )?cookies|cookie (?:settings|preferences|consent)",
+    )
+    .unwrap()
+});
+
+static BANNER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        "(?i)official websites? use \\.gov|secure \\.?gov websites use https|a (?:small )?lock|safely connected to the \\.gov\
+         |share sensitive information only|skip (?:to|main)|facebook|instagram|twitter|rss feed|email signup\
+         |no longer available|you need to choose\
+         |^(?:home|search|menu|login|sign in|contact us|accessibility|privacy policy|foia|usa\\.gov|help|site search)$",
+    )
+    .unwrap()
+});
+
+/// A short listed page is no wall (challenge, block, cookie notice) and keeps `LISTED_MIN_CHARS` of text past its title and banner lines.
+pub fn short_page_reads(title: &str, text: &str) -> bool {
+    if WALL.is_match(title) || WALL.is_match(text) {
+        return false;
+    }
+    let title = title.trim();
+    let kept: usize = text
+        .split('\n')
+        .map(|line| line.trim().trim_matches(['#', '-', '|', '*', ' ']))
+        .filter(|line| !line.is_empty() && *line != title && !BANNER.is_match(line))
+        .map(|line| line.chars().count() + 1)
+        .sum();
+    kept > LISTED_MIN_CHARS
+}
+
 /// Whether a page is junk to embed: a listed page is junk only as an error page.
 pub fn junk_for(url: &str, title: &str, text: &str, listed: bool) -> bool {
     junk(url, title, text).is_some_and(|kind| kind != "utility" || !listed)
@@ -711,5 +749,15 @@ mod tests {
         assert!(!junk_for("https://x.org/tos", "Terms of Service", &text, true));
         assert!(junk_for("https://x.org/gone", "404 Not Found", "Page not found.", true));
         assert!(!junk_for("https://x.org/a", "Lake records", &text, false));
+    }
+
+    #[test]
+    fn a_short_page_reads_unless_it_is_a_wall_or_only_banner_lines() {
+        let stat = "The metric value 51.4 % for area Leicester for 2025 has the rank of 22 of 153 within all English councils.";
+        assert!(short_page_reads("IDACI score", stat));
+        assert!(!short_page_reads("Client Challenge", "Client Challenge\nA required part of this site couldn\u{2019}t load. This may be due to a browser extension, network issues, or browser settings."));
+        let banner = "Official websites use .gov\nSecure .gov websites use HTTPS\nA lock or https:// means you\u{2019}ve safely connected to the .gov website.\nContact Us\nHome";
+        assert!(!short_page_reads("Data portal", banner));
+        assert!(!short_page_reads("Score", "Score: 51.4 %"));
     }
 }
