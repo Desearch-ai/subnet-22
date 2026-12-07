@@ -3012,7 +3012,8 @@ impl Planner {
         let excluded = self.excluded(&record.domain.to_lowercase());
         let admission = self.set.as_ref().map(|set| set.admit_from(&record.url, &record.published, record.page_type.as_deref(), from_bulk(record)));
         let (recipe, readable) = (recipe_of(record).filter(|recipe| PLANNED_RECIPES.contains(recipe)), !excluded && self.admitted(record));
-        let junk = readable && clean::junk(&record.url, &record.title, &record.text).is_some();
+        let listed = self.set.as_ref().is_some_and(|set| set.listed(&record.url));
+        let junk = readable && clean::junk_for(&record.url, &record.title, &record.text, listed);
         let readable = readable && !junk;
         let Some(recipe) = recipe.filter(|_| readable && !matches!(admission, Some(Err(_)))) else {
             if self.withdrawn.contains_key(&record.task_id) {
