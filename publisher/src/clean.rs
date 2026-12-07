@@ -68,6 +68,22 @@ static ERROR_TEXT: LazyLock<Regex> = LazyLock::new(|| {
     ))
     .unwrap()
 });
+static WALL_TITLE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?i)^(?:just a moment|attention required|are you a (?:human|robot)\??|security check|access denied",
+        r"|client challenge|making sure you.re not a bot|verifying your browser)$",
+    ))
+    .unwrap()
+});
+static WALL_TEXT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(concat!(
+        r"(?i)enable javascript and cookies|checking (?:if the site connection is secure|your browser)",
+        r"|verify you are (?:a )?human|access to this page has been denied",
+        r"|a required part of this site couldn.t load|making sure you.re not a bot|protected by anubis",
+        r"|automated bot check|unavailable in your location|complete the check below to continue",
+    ))
+    .unwrap()
+});
 static UTILITY_SEGMENT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r"(?i)^(?:privacy(?:[-_]?(?:policy|notice|statement|settings))?",
@@ -350,6 +366,15 @@ fn path_query(url: &str) -> (String, String) {
 }
 
 /// `error` for an error or challenge page, `utility` for a privacy, terms, login, account or cart page.
+/// A challenge, bot check or geo block served in place of the page: the error pages less the ones saying the page is gone.
+pub fn wall(title: &str, text: &str) -> bool {
+    let title = py_strip(title);
+    let head = py_strip(TITLE_SEP.find(title).map_or(title, |m| &title[..m.start()])).trim_matches([' ', '.', '!']);
+    let chars = text.chars().take(ERROR_TEXT_CHARS).count();
+    (chars < ERROR_TITLE_CHARS && WALL_TITLE.is_match(&dotted_i(head)))
+        || (chars < ERROR_TEXT_CHARS && text.split('\n').any(|line| py_words(line) <= ERROR_LINE_WORDS && WALL_TEXT.is_match(&dotted_i(line))))
+}
+
 pub fn junk(url: &str, title: &str, text: &str) -> Option<&'static str> {
     let title = py_strip(title);
     let head = py_strip(TITLE_SEP.find(title).map_or(title, |m| &title[..m.start()])).trim_matches([' ', '.', '!']);
@@ -761,5 +786,14 @@ mod tests {
         let banner = "Official websites use .gov\nSecure .gov websites use HTTPS\nA lock or https:// means you\u{2019}ve safely connected to the .gov website.\nContact Us\nHome";
         assert!(!short_page_reads("Data portal", banner));
         assert!(!short_page_reads("Score", "Score: 51.4 %"));
+    }
+
+    #[test]
+    fn a_wall_is_a_challenge_or_block_and_not_a_gone_page() {
+        assert!(wall("Making sure you're not a bot!", "Making sure you're not a bot!\nProtected by Anubis From Techaro."));
+        assert!(wall("Client Challenge", "A required part of this site couldn\u{2019}t load."));
+        assert!(wall("Just a moment...", "Checking your browser before accessing x.org."));
+        assert!(!wall("404 Not Found", "Page not found."));
+        assert!(!wall("Anubis", &"Anubis is a jackal-headed god of the dead in ancient Egyptian religion. ".repeat(50)));
     }
 }

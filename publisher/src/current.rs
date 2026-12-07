@@ -106,12 +106,21 @@ impl PageRow {
         PageRow { key, removed: true, change_seq, version: String::new(), published_at: String::new(), record: Record::default() }
     }
 
-    /// Whether this row replaces `other` for the same key: removals go by log order, pages by the later fetch as the publisher decides.
+    /// Whether this row replaces `other` for the same key: removals go by log order, pages by the later fetch as the publisher decides, except that a wall never replaces a page.
     pub fn replaces(&self, other: &PageRow) -> bool {
         if self.removed || other.removed {
             return self.change_seq > other.change_seq;
         }
-        (self.record.fetched_at.as_str(), self.version.as_str(), self.change_seq) > (other.record.fetched_at.as_str(), other.version.as_str(), other.change_seq)
+        self.rank() > other.rank()
+    }
+
+    fn rank(&self) -> (bool, &str, &str, i64) {
+        (!self.wall(), self.record.fetched_at.as_str(), self.version.as_str(), self.change_seq)
+    }
+
+    /// A challenge, bot check or geo block fetched in place of the page.
+    pub fn wall(&self) -> bool {
+        crate::clean::wall(&self.record.title, &self.record.text)
     }
 }
 
