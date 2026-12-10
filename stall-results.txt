@@ -1,0 +1,130 @@
+== STALL_MODE=none ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=390 p50=4.5 p95=8.6 p99=11.5 max=16.6 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.6 p95=0.9 p99=1.1 max=1.3 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=777 p50=3.2 p95=6.7 p99=9.4 max=19.7 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=391 p50=0.5 p95=0.9 p99=1.3 max=4.4 ms | failed 0 | peak RSS 41 MB
+After: honest claims n=393 p50=3.3 p95=8.3 p99=12.4 max=21.5 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=197 p50=0.4 p95=1.0 p99=1.1 max=1.5 ms | failed 0 | peak RSS 41 MB
+attacker: 0 requests, 0/s, statuses {}
+== STALL_MODE=claims ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=390 p50=3.3 p95=7.6 p99=8.5 max=14.9 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=195 p50=0.4 p95=0.9 p99=1.1 max=1.2 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=781 p50=5.2 p95=9.7 p99=11.9 max=15.2 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.4 p95=1.2 p99=1.6 max=3.1 ms | failed 0 | peak RSS 64 MB
+After: honest claims n=391 p50=4.2 p95=8.7 p99=11.3 max=14.9 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.6 p95=1.0 p99=1.1 max=1.2 ms | failed 0 | peak RSS 64 MB
+attacker: 2895313 requests, 72383/s, statuses {200: 2895313}
+== done
+== STALL_MODE=replay ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=391 p50=3.6 p95=7.4 p99=9.8 max=12.0 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.4 p95=0.9 p99=1.1 max=1.3 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=785 p50=3.4 p95=14.1 p99=23.7 max=34.9 ms | failed 0 | over 1 s 0 | tasks/min 393
+        pings n=395 p50=0.2 p95=1.0 p99=2.0 max=2.7 ms | failed 0 | peak RSS 64 MB
+After: honest claims n=389 p50=4.2 p95=7.4 p99=10.8 max=31.4 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=197 p50=0.5 p95=0.9 p99=1.0 max=1.1 ms | failed 0 | peak RSS 64 MB
+attacker: 4830021 requests, 120751/s, statuses {200: 669432, 401: 393, 429: 4160196}
+== STALL_MODE=complete ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=388 p50=3.5 p95=8.5 p99=10.7 max=13.2 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.4 p95=0.9 p99=1.0 max=1.2 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=778 p50=3.6 p95=6.9 p99=10.3 max=34.1 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.1 p95=0.4 p99=0.6 max=1.9 ms | failed 0 | peak RSS 64 MB
+After: honest claims n=396 p50=3.0 p95=6.3 p99=7.8 max=11.8 ms | failed 0 | over 1 s 0 | tasks/min 393
+        pings n=197 p50=0.3 p95=0.7 p99=0.9 max=1.1 ms | failed 0 | peak RSS 64 MB
+attacker: 1704764 requests, 42619/s, statuses {409: 1704764}
+== STALL_MODE=abandon ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=392 p50=3.2 p95=7.3 p99=9.5 max=12.8 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=195 p50=0.5 p95=0.9 p99=1.1 max=8.2 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=775 p50=3.6 p95=6.4 p99=9.8 max=22.5 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.1 p95=0.4 p99=0.6 max=1.6 ms | failed 0 | peak RSS 64 MB
+After: honest claims n=393 p50=3.3 p95=7.5 p99=10.6 max=13.5 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=197 p50=0.4 p95=0.8 p99=1.3 max=1.4 ms | failed 0 | peak RSS 64 MB
+attacker: 1744828 requests, 43621/s, statuses {409: 1744828}
+== STALL_MODE=badsig ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=388 p50=5.0 p95=8.8 p99=12.6 max=14.8 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.6 p95=1.0 p99=1.1 max=1.3 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=783 p50=5.2 p95=9.9 p99=13.3 max=49.3 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=395 p50=0.3 p95=1.3 p99=1.6 max=2.7 ms | failed 0 | peak RSS 63 MB
+After: honest claims n=391 p50=3.4 p95=8.0 p99=10.6 max=14.3 ms | failed 0 | over 1 s 0 | tasks/min 393
+        pings n=197 p50=0.4 p95=0.9 p99=1.4 max=2.3 ms | failed 0 | peak RSS 63 MB
+attacker: 2702391 requests, 67560/s, statuses {200: 2702391}
+== STALL_MODE=unknown ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=395 p50=3.4 p95=6.9 p99=9.3 max=11.0 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.4 p95=0.9 p99=1.0 max=1.1 ms | failed 0 | peak RSS 39 MB
+Attack: honest claims n=778 p50=3.1 p95=5.2 p99=6.3 max=7.3 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.2 p95=0.5 p99=0.6 max=0.8 ms | failed 0 | peak RSS 61 MB
+After: honest claims n=390 p50=5.3 p95=8.6 p99=11.1 max=12.4 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.6 p95=0.9 p99=1.0 max=1.0 ms | failed 0 | peak RSS 61 MB
+attacker: 5790162 requests, 144754/s, statuses {404: 5790162}
+== STALL_MODE=method ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=384 p50=5.2 p95=7.5 p99=10.0 max=19.7 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=195 p50=0.6 p95=0.8 p99=0.9 max=1.1 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=783 p50=3.1 p95=5.0 p99=6.3 max=22.7 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.2 p95=0.5 p99=0.6 max=1.7 ms | failed 0 | peak RSS 61 MB
+After: honest claims n=393 p50=5.3 p95=8.4 p99=10.7 max=13.1 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=197 p50=0.6 p95=0.9 p99=0.9 max=1.0 ms | failed 0 | peak RSS 61 MB
+attacker: 5889874 requests, 147247/s, statuses {405: 5889874}
+== STALL_MODE=head ips=1000 conc=64 threads=4 task_urls=100
+Before: honest claims n=388 p50=5.4 p95=8.5 p99=11.0 max=28.4 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.6 p95=0.9 p99=1.0 max=1.2 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=777 p50=3.0 p95=5.1 p99=6.3 max=20.9 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.2 p95=0.4 p99=0.5 max=0.7 ms | failed 0 | peak RSS 62 MB
+After: honest claims n=395 p50=5.1 p95=8.2 p99=10.8 max=12.5 ms | failed 0 | over 1 s 0 | tasks/min 393
+        pings n=197 p50=0.6 p95=0.9 p99=1.0 max=1.1 ms | failed 0 | peak RSS 63 MB
+attacker: 6180848 requests, 154521/s, statuses {200: 240000, 429: 5940848}
+== STALL_MODE=health ips=1000 conc=64 threads=4 task_urls=100
+Before: honest claims n=390 p50=5.1 p95=8.7 p99=10.2 max=12.3 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.7 p95=1.0 p99=1.3 max=1.5 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=781 p50=3.1 p95=4.7 p99=6.1 max=8.1 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.2 p95=0.5 p99=0.6 max=0.7 ms | failed 0 | peak RSS 63 MB
+After: honest claims n=389 p50=5.1 p95=7.9 p99=10.5 max=11.6 ms | failed 0 | over 1 s 0 | tasks/min 393
+        pings n=196 p50=0.7 p95=0.9 p99=1.1 max=1.2 ms | failed 0 | peak RSS 63 MB
+attacker: 5093743 requests, 127344/s, statuses {200: 240000, 429: 4853743}
+== STALL_MODE=shares ips=1000 conc=64 threads=4 task_urls=100
+Before: honest claims n=391 p50=4.3 p95=8.2 p99=10.3 max=38.9 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.4 p95=0.9 p99=1.1 max=1.2 ms | failed 0 | peak RSS 41 MB
+Attack: honest claims n=781 p50=3.3 p95=5.4 p99=6.9 max=73.4 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.2 p95=0.5 p99=0.7 max=1.2 ms | failed 0 | peak RSS 62 MB
+After: honest claims n=390 p50=5.1 p95=8.6 p99=11.3 max=13.6 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.6 p95=1.0 p99=1.1 max=1.7 ms | failed 0 | peak RSS 62 MB
+attacker: 6039142 requests, 150979/s, statuses {200: 120000, 429: 5919142}
+== STALL_MODE=room ips=1000 conc=64 threads=4 task_urls=100
+Before: honest claims n=389 p50=5.0 p95=9.7 p99=12.3 max=13.6 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.6 p95=1.0 p99=1.1 max=1.1 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=776 p50=3.3 p95=5.1 p99=6.7 max=27.6 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.2 p95=0.5 p99=0.6 max=0.7 ms | failed 0 | peak RSS 63 MB
+After: honest claims n=396 p50=5.6 p95=8.5 p99=11.1 max=12.9 ms | failed 0 | over 1 s 0 | tasks/min 393
+        pings n=196 p50=0.7 p95=1.0 p99=1.1 max=1.3 ms | failed 0 | peak RSS 62 MB
+attacker: 5489447 requests, 137236/s, statuses {200: 240000, 429: 5249447}
+== STALL_MODE=events ips=1000 conc=64 threads=4 task_urls=100
+Before: honest claims n=394 p50=5.4 p95=8.6 p99=10.5 max=11.8 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.6 p95=0.9 p99=1.0 max=1.1 ms | failed 0 | peak RSS 41 MB
+Attack: honest claims n=775 p50=3.4 p95=5.7 p99=7.0 max=18.0 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.2 p95=0.5 p99=0.7 max=0.8 ms | failed 0 | peak RSS 67 MB
+After: honest claims n=392 p50=5.0 p95=8.9 p99=11.6 max=13.7 ms | failed 0 | over 1 s 0 | tasks/min 393
+        pings n=196 p50=0.6 p95=1.1 p99=1.2 max=1.2 ms | failed 0 | peak RSS 67 MB
+attacker: 6131574 requests, 153289/s, statuses {200: 14538, 429: 6071574, 503: 45462}
+== STALL_MODE=rounds ips=1000 conc=64 threads=4 task_urls=100
+Before: honest claims n=388 p50=3.1 p95=6.3 p99=7.7 max=35.5 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=195 p50=0.3 p95=0.8 p99=0.9 max=0.9 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=782 p50=3.1 p95=5.5 p99=6.9 max=14.5 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=397 p50=0.2 p95=0.5 p99=0.7 max=1.3 ms | failed 0 | peak RSS 108 MB
+After: honest claims n=392 p50=2.6 p95=6.6 p99=8.7 max=11.5 ms | failed 0 | over 1 s 0 | tasks/min 393
+        pings n=197 p50=0.2 p95=0.8 p99=1.0 max=1.1 ms | failed 0 | peak RSS 108 MB
+attacker: 5555204 requests, 138880/s, statuses {200: 240000, 429: 5315204}
+== STALL_MODE=bigclaim ips=1000 conc=64 threads=4 task_urls=100
+Before: honest claims n=393 p50=2.6 p95=6.2 p99=8.6 max=9.4 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.4 p95=0.8 p99=1.0 max=1.7 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=776 p50=4.0 p95=7.2 p99=11.2 max=32.9 ms | failed 0 | over 1 s 0 | tasks/min 394
+        pings n=396 p50=0.2 p95=0.6 p99=1.1 max=2.2 ms | failed 0 | peak RSS 75 MB
+After: honest claims n=393 p50=3.1 p95=7.2 p99=11.0 max=14.7 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=197 p50=0.4 p95=0.9 p99=1.1 max=1.4 ms | failed 0 | peak RSS 75 MB
+attacker: 3956161 requests, 98904/s, statuses {401: 30000, 429: 3926161}
+== STALL_MODE=bigbody ips=6 conc=64 threads=4 task_urls=100
+Before: honest claims n=392 p50=3.3 p95=6.9 p99=11.5 max=29.3 ms | failed 0 | over 1 s 0 | tasks/min 396
+        pings n=196 p50=0.4 p95=0.9 p99=1.0 max=1.2 ms | failed 0 | peak RSS 40 MB
+Attack: honest claims n=779 p50=1092.6 p95=1707.9 p99=1902.5 max=2313.2 ms | failed 0 | over 1 s 503 | tasks/min 368
+        pings n=296 p50=30.9 p95=35.9 p99=190.0 max=433.8 ms | failed 0 | peak RSS 2403 MB
+After: honest claims n=391 p50=3.2 p95=7.1 p99=12.0 max=77.6 ms | failed 0 | over 1 s 0 | tasks/min 372
+        pings n=197 p50=0.3 p95=0.8 p99=1.2 max=9.6 ms | failed 0 | peak RSS 2399 MB
+attacker: 12711 requests, 318/s, statuses {404: 12711}
+== done

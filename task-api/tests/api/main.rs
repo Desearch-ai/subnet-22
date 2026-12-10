@@ -2,6 +2,7 @@
 
 mod chain;
 mod checks;
+mod claimsim;
 mod embed;
 mod fakechain;
 mod harness;
@@ -13,6 +14,7 @@ mod punishment;
 mod queueing;
 mod reference;
 mod staging;
+mod stall;
 mod timing;
 mod trust;
 
