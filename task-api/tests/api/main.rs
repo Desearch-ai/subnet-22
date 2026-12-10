@@ -1,6 +1,7 @@
 //! The task API end to end over HTTP, as miners, validators and the bot use it.
 
 mod chain;
+mod claimsim;
 mod checks;
 mod embed;
 mod fairness;
