@@ -2,7 +2,7 @@ import { createBrowserRouter } from 'react-router'
 import { AppShell } from '@/components/layout/AppShell'
 import { RouteError } from '@/components/layout/RouteError'
 import { RouteLoading } from '@/components/layout/RouteLoading'
-import { MINERS_PATH, OVERVIEW_PATH, TASKS_PATH, VALIDATORS_PATH } from '@/lib/paths'
+import { ACTIVITY_PATH, MINERS_PATH, OVERVIEW_PATH, TASKS_PATH, VALIDATORS_PATH } from '@/lib/paths'
 
 export const router = createBrowserRouter([
   {
@@ -32,6 +32,10 @@ export const router = createBrowserRouter([
         lazy: async () => ({
           Component: (await import('@/pages/MinerDetailPage')).MinerDetailPage,
         }),
+      },
+      {
+        path: ACTIVITY_PATH,
+        lazy: async () => ({ Component: (await import('@/pages/ActivityPage')).ActivityPage }),
       },
       {
         path: VALIDATORS_PATH,

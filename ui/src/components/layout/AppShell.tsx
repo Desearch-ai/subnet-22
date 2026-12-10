@@ -1,13 +1,14 @@
 import { NavLink, Outlet } from 'react-router'
 import desearchLogo from '@/assets/desearch-logo.png'
 import { cn } from '@/lib/cn'
-import { MINERS_PATH, OVERVIEW_PATH, TASKS_PATH, VALIDATORS_PATH } from '@/lib/paths'
+import { ACTIVITY_PATH, MINERS_PATH, OVERVIEW_PATH, TASKS_PATH, VALIDATORS_PATH } from '@/lib/paths'
 import { BackoffNotice } from './BackoffNotice'
 
 const NAV_ITEMS = [
   { to: OVERVIEW_PATH, label: 'Overview' },
   { to: TASKS_PATH, label: 'Tasks' },
   { to: MINERS_PATH, label: 'Miners' },
+  { to: ACTIVITY_PATH, label: 'Activity' },
   { to: VALIDATORS_PATH, label: 'Validators' },
 ] as const
 

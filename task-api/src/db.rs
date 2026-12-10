@@ -13,7 +13,7 @@ use rusqlite::{Connection, Row, TransactionBehavior};
 use serde_json::{Map, Value};
 use tokio::sync::oneshot;
 
-use crate::{budgets, checks, registry, roundlog, roundstore, validations};
+use crate::{budgets, checks, claims, registry, roundlog, roundstore, validations};
 
 pub const FILE: &str = "task_api.db";
 
@@ -63,6 +63,7 @@ impl Db {
         roundlog::create(&conn)?;
         roundstore::create(&conn)?;
         validations::create(&conn)?;
+        claims::create(&conn)?;
         checks::create(&conn)?;
         registry::create(&conn)?;
         conn.busy_timeout(BUSY)?;

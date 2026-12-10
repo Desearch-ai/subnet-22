@@ -14,6 +14,7 @@ use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 
 use crate::budgets::{self, CRAWL, EMBED, HOUR, SHARE_WINDOW_H};
+use crate::claims;
 use crate::http::{Answer, ApiError, Query};
 use crate::lifecycle::{kind_of, text};
 use crate::models::Invalid;
@@ -34,7 +35,7 @@ const LIVE_ROWS: isize = 50;
 const BUCKET_MINUTES: [i64; 3] = [5, 15, 60];
 const MAX_BUCKETS: i64 = 168;
 const ID_CHARS: usize = 64;
-pub const PATHS: [&str; 8] = ["/v1/overview", "/v1/live", "/v1/stats", "/v1/tasks", "/v1/votes", "/v1/events", "/v1/miners", "/v1/validators"];
+pub const PATHS: [&str; 9] = ["/v1/overview", "/v1/live", "/v1/stats", "/v1/activity", "/v1/tasks", "/v1/votes", "/v1/events", "/v1/miners", "/v1/validators"];
 const MINER_TOTALS: [&str; 7] = ["tasks", "pass", "fail", "void", "returned", "missing", "credited"];
 const VALIDATOR_TOTALS: [&str; 7] = ["votes", "pass", "fail", "void", "agreed", "disagreed", "decided"];
 
@@ -415,6 +416,51 @@ pub async fn series(Shared(state): Shared<Arc<State>>, QueryParams(query): Query
                 })
                 .await?;
             Ok(json!({"bucket_s": bucket_s, "points": points}))
+        })
+        .await?;
+    Ok(Json(made))
+}
+
+/// Tasks claimed from `since`, or `hours` back, to `until` and how those claims ended: in total and per miner.
+pub async fn activity(Shared(state): Shared<Arc<State>>, QueryParams(query): QueryParams<Query>) -> Answer {
+    let (kind, miner) = (kind(&query)?, id_param(&query, "miner")?);
+    let bucket = claims::BUCKET_S;
+    // A delayed log shows only whole buckets before its delay; an undelayed one includes the bucket under way.
+    let latest = (visible(&state) / bucket as f64).floor() as i64 * bucket + if state.settings.ledger_delay > 0.0 { 0 } else { bucket };
+    let until = optional_int(&query, "until")?.map_or(latest, |until| (until + bucket - 1).div_euclid(bucket) * bucket).min(latest);
+    let hours = int_param(&query, "hours", 1, 1, MAX_WINDOW_H)?;
+    let since = optional_int(&query, "since")?.map_or(until - hours * HOUR as i64, |since| since.div_euclid(bucket) * bucket);
+    if since >= until {
+        return Err(invalid("since", "less_than", "since should be before until"));
+    }
+    if until - since > MAX_WINDOW_H * HOUR as i64 {
+        return Err(invalid("since", "greater_than_equal", &format!("The window should be at most {MAX_WINDOW_H} hours")));
+    }
+    let made = state
+        .cache
+        .get_or(format!("activity:{kind}:{since}:{until}:{miner:?}"), || async {
+            let asked = miner.clone();
+            let per_miner = state.reader.read(move |conn| claims::by_miner(conn, kind, since, until, asked.as_deref())).await?;
+            let named = |counts: &claims::Counts| -> Map<String, Value> {
+                claims::COUNTS.iter().zip(counts).map(|(name, n)| (name.to_string(), Value::from(*n))).collect()
+            };
+            let mut total = [0; 4];
+            for counts in per_miner.values() {
+                for (sum, n) in total.iter_mut().zip(counts) {
+                    *sum += n;
+                }
+            }
+            let mut busiest: Vec<(&String, &claims::Counts)> = per_miner.iter().collect();
+            busiest.sort_by_key(|(_, counts)| -counts[0]);
+            let miners: Vec<Value> = busiest
+                .into_iter()
+                .map(|(hotkey, counts)| {
+                    let mut row = Map::from_iter([("hotkey".to_string(), Value::from(hotkey.as_str()))]);
+                    row.extend(named(counts));
+                    with_keys(&state, row, hotkey)
+                })
+                .collect();
+            Ok(json!({"kind": kind, "since": since, "until": until, "total": named(&total), "miners": miners}))
         })
         .await?;
     Ok(Json(made))

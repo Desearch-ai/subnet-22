@@ -4,6 +4,7 @@ pub mod auth;
 pub mod budgets;
 pub mod chain;
 pub mod checks;
+pub mod claims;
 pub mod credit;
 pub mod db;
 pub mod embedding;

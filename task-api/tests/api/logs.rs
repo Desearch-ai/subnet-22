@@ -192,3 +192,33 @@ async fn the_miners_page_lists_only_hotkeys_on_the_subnet_once_the_metagraph_is_
     assert_eq!(hotkeys, ["5OnTheSubnet"]);
     assert_eq!(listed["miners"][0]["uid"], 4);
 }
+
+#[tokio::test]
+async fn activity_counts_each_miners_claims_and_how_they_ended() {
+    let h = started(2).await;
+    h.mine(&h.miner, 0).await;
+    let handed = task_id(&h.rival.claim().await["tasks"][0]);
+    h.rival.post(&format!("/v1/tasks/{handed}/abandon"), json!({})).await.expect("handed back");
+    let lapsed = task_id(&h.miner.claim().await["tasks"][0]);
+    let _: i64 = redis::AsyncCommands::zadd(&mut h.redis.clone(), task_api::queues::CLAIMS, &lapsed, 0).await.unwrap();
+    task_api::lifecycle::reclaim_expired(&h.state, desearch::time::now()).await.unwrap();
+    h.state.db.run(|conn| task_api::claims::roll_up(conn, 1000, desearch::time::now())).await.unwrap();
+
+    let activity = read(&h, "/v1/activity").await;
+    assert_eq!(activity["total"], json!({"claimed": 3, "completed": 1, "handed_back": 1, "expired": 1}));
+    assert_eq!(activity["until"].as_i64().unwrap() - activity["since"].as_i64().unwrap(), 3600);
+    let miners = &activity["miners"];
+    assert_eq!(field(miners, "hotkey"), [json!(h.miner.ss58()), json!(h.rival.ss58())], "busiest first");
+    assert_eq!((miners[0]["completed"].clone(), miners[0]["expired"].clone(), miners[1]["handed_back"].clone()), (json!(1), json!(1), json!(1)));
+
+    let one = read(&h, &format!("/v1/activity?miner={}", h.rival.ss58())).await;
+    assert_eq!(one["total"], json!({"claimed": 1, "completed": 0, "handed_back": 1, "expired": 0}));
+    let until = activity["until"].as_i64().unwrap();
+    let day = read(&h, "/v1/activity?hours=24").await;
+    assert_eq!((day["until"].as_i64().unwrap() - day["since"].as_i64().unwrap(), day["total"]["claimed"].clone()), (86_400, json!(3)));
+    let earlier = read(&h, &format!("/v1/activity?since={}&until={}", until - 7200, until - 3600)).await;
+    assert_eq!((earlier["since"].clone(), earlier["total"]["claimed"].clone()), (json!(until - 7200), json!(0)));
+    assert_eq!(read(&h, "/v1/activity?kind=embed").await["total"]["claimed"], 0);
+    assert_eq!(h.public(&format!("/v1/activity?since={until}&until={until}")).await.0, 422);
+    assert_eq!(h.public(&format!("/v1/activity?since={}&until={until}", until - 169 * 3600)).await.0, 422);
+}

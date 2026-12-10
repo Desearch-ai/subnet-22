@@ -1,5 +1,6 @@
 import { useParams } from 'react-router'
 import { useMiner } from '@/api/queries/miners'
+import { MinerActivity } from '@/components/activity/MinerActivity'
 import { SeriesPanel } from '@/components/charts/SeriesPanel'
 import { BudgetHistory } from '@/components/miners/BudgetHistory'
 import { MinerNotice } from '@/components/miners/MinerNotice'
@@ -44,6 +45,7 @@ export function MinerDetailPage() {
                 miner={hotkey}
                 actions={<KindSwitch kind={kind} onChange={setKind} />}
               />
+              <MinerActivity hotkey={hotkey} kind={kind} />
               <Card>
                 <CardHeader
                   title="Budget history"

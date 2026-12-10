@@ -4,6 +4,7 @@ import { DEFAULT_KIND, KIND_PARAM } from './kinds'
 export const OVERVIEW_PATH = '/'
 export const TASKS_PATH = '/tasks'
 export const MINERS_PATH = '/miners'
+export const ACTIVITY_PATH = '/activity'
 export const VALIDATORS_PATH = '/validators'
 
 export function taskPath(taskId: string): string {

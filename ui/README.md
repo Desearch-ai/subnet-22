@@ -53,11 +53,13 @@ Copy `.env.example` to `.env.local` to change it. The value is read at build tim
 | `/tasks/:taskId`      | One task: result, every validator's vote, the checked URLs or texts          |
 | `/miners`             | Every miner for the chosen kind: share, budget, tasks in flight, results     |
 | `/miners/:hotkey`     | One miner: both kinds side by side, activity over time, budget, its tasks    |
+| `/activity`           | Tasks claimed, completed, handed back and expired in a period, per coldkey   |
 | `/validators`         | Every validator: activity, votes, agreement with the final result            |
 | `/validators/:hotkey` | One validator: stats and its votes                                           |
 
-The Crawl / Embed switch on the overview, miners and miner pages is kept in the address as
-`?kind=embed`.
+The Crawl / Embed switch on the overview, miners, miner and activity pages is kept in the address as
+`?kind=embed`. The activity page keeps its period there too: `?last=24h`, or
+`?from=2026-10-22T18:00Z&to=2026-10-22T18:25Z` in UTC.
 
 Live views refresh every minute while the tab is visible. When the API answers `429` or `503`
 the page waits for the `Retry-After` time before it asks again.

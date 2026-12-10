@@ -18,10 +18,19 @@ export interface SeriesFilters {
   miner?: string
 }
 
+export interface ActivityFilters {
+  kind: Kind
+  miner?: string
+  hours?: number
+  since?: number
+  until?: number
+}
+
 export const queryKeys = {
   overview: (kind: Kind) => ['overview', WINDOW_HOURS, kind] as const,
   live: () => ['live'] as const,
   series: ({ kind, miner }: SeriesFilters) => ['series', kind, miner ?? null] as const,
+  activity: (filters: ActivityFilters) => ['activity', filters] as const,
   miners: (kind: Kind) => ['miners', WINDOW_HOURS, kind] as const,
   miner: (hotkey: string) => ['miner', hotkey] as const,
   tasks: (filters: TaskFilters, limit: number) => ['tasks', filters, limit] as const,

@@ -42,6 +42,27 @@ export interface Series {
   points: TaskSeriesPoint[]
 }
 
+export interface ClaimCounts {
+  claimed: number
+  completed: number
+  handed_back: number
+  expired: number
+}
+
+export interface ActivityMiner extends ClaimCounts {
+  hotkey: string
+  uid: number | null
+  coldkey: string | null
+}
+
+export interface Activity {
+  kind: Kind
+  since: number
+  until: number
+  total: ClaimCounts
+  miners: ActivityMiner[]
+}
+
 export interface LiveClaim {
   task_id: string
   kind: Kind
