@@ -118,6 +118,8 @@ the source dropped. The sources and their commands are in `refresh/src/sources.r
   own and the build's volatile ones, such as a credit line naming the run's date), the run that last published it and
   whether it is gone. A page is compared with its last hash under any build of its source. `refresh seed <source> <build> <run folders>` records
   runs published before the source's first refresh; `refresh diff` checks a build folder against the state.
+- **Work:** `~/refresh/work/<source>` holds the last run's fetch and builds. The next run deletes them before it
+  fetches; one given `--reuse` deletes nothing.
 - **Guards:** a full-list build with under 95% of the pages it had publishes and hides nothing. More than 30% of a
   build changed is flagged in the report.
 - **Incremental sources** such as arXiv fetch from `{since}`, the day of their last run that published, to `{until}`,
