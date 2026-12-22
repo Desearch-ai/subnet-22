@@ -280,6 +280,25 @@ fn a_finished_build_can_be_published_without_fetching_again() {
 
 
 #[test]
+fn a_run_deletes_only_its_own_sources_earlier_runs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let source = copy_source("test", &run_folder(&tmp.path().join("prepared"), &urls(3), 1, &[]), &[]);
+    let home = tmp.path().join("home");
+    let hooks = Hooks { publish: &|_, _| Ok("rc=0".to_string()), hide: &|_, _| Ok(()) };
+    for kept in ["work/test/notes", "work/other/20261101-0200"] {
+        std::fs::create_dir_all(home.join(kept)).unwrap();
+    }
+    let run_at = |now: u64, reuse: Option<&Path>| run::refresh(&source, &home, false, now, "", reuse, &hooks).unwrap()["run"].as_str().unwrap().to_string();
+    let first = home.join("work/test").join(run_at(DAY2_SECS, None));
+    run_at(DAY2_SECS + 60, Some(&first));
+    assert!(first.exists());
+
+    let second = home.join("work/test").join(run_at(DAY2_SECS + 120, None));
+    assert!(!first.exists() && second.exists());
+    assert!(home.join("work/test/notes").exists() && home.join("work/other/20261101-0200").exists());
+}
+
+#[test]
 fn a_home_path_is_expanded() {
     let home = std::env::var("HOME").unwrap();
     assert_eq!(run::expand("~/refresh/bin/bulk", &Default::default()), [format!("{home}/refresh/bin/bulk")]);

@@ -184,6 +184,24 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
+/// Deletes the run folders of earlier runs in `folder`, leaving anything not named like a run.
+fn drop_old_runs(folder: &Path) -> Result<()> {
+    if !folder.exists() {
+        return Ok(());
+    }
+    for entry in std::fs::read_dir(folder).with_context(|| format!("listing {}", folder.display()))? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() && is_run_name(&entry.file_name().to_string_lossy()) {
+            std::fs::remove_dir_all(entry.path()).with_context(|| format!("deleting {}", entry.path().display()))?;
+        }
+    }
+    Ok(())
+}
+
+fn is_run_name(name: &str) -> bool {
+    name.len() == 13 && name.bytes().enumerate().all(|(i, b)| if i == 8 { b == b'-' } else { b.is_ascii_digit() })
+}
+
 pub struct Hooks<'a> {
     pub publish: &'a (dyn Fn(&Path, &Path) -> Result<String> + Sync),
     pub hide: &'a (dyn Fn(&str, &[String]) -> Result<()> + Sync),
@@ -205,6 +223,7 @@ pub fn refresh(source: &Source, root: &Path, dry_run: bool, now: u64, since: &st
         if work.exists() {
             bail!("{} already exists", work.display());
         }
+        drop_old_runs(&root.join("work").join(source.name))?;
         std::fs::create_dir_all(&work)?;
     }
     let log = work.join("log.txt");
