@@ -18,6 +18,9 @@ into one of the next size once there are `COMPACTOR_FANOUT` of them. A merge hol
 file it writes in memory. A failed merge leaves its shard as it was for the next cycle, and a retired file
 whose delete fails stays listed to be deleted again.
 
+Change files that expired before they were read are passed over with a warning that names them, and reading goes on
+from the oldest file left.
+
 | Setting | Default | |
 |---|---|---|
 | `COMPACTOR_FILES_PER_CYCLE` | 300 | change files read a cycle |

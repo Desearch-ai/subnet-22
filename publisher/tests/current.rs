@@ -322,6 +322,90 @@ fn a_number_never_written_is_skipped_once_a_later_one_is_old_enough() {
     assert_eq!(text_of(&store, "https://news.example/c").as_deref(), Some("c"));
 }
 
+const DAY_S: f64 = 86_400.0;
+
+fn now_s() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64()
+}
+
+/// A log of one page a file, `a-1` to `a-<files>`, on a store the compactor starts empty at 0.
+fn log_of(root: &std::path::Path, files: i64) -> LocalStore {
+    let mut log = Log::new(root.join("bucket"));
+    let store = LocalStore { root: root.join("bucket") };
+    compactor::start_empty(&store, "current/", 0, 4).unwrap();
+    for i in 1..=files {
+        log.append(&[page(&format!("https://news.example/a-{i}"), "2026-10-08T10:00:00+00:00", "t1", &format!("text {i}"))]);
+    }
+    store
+}
+
+#[test]
+fn change_files_that_expired_unread_are_passed_over_and_every_file_left_is_read() {
+    let root = scratch("expired");
+    let store = log_of(&root, 400);
+    for seq in 1..=300u64 {
+        store.delete(&CHANGES.seq_key(seq)).unwrap();
+    }
+    // Indexes that outlived their files, and a number never written among the files left.
+    for seq in 295..=304 {
+        store.delete(&format!("changes/dt=2026-10-08/{seq}.parquet")).unwrap();
+    }
+    store.delete(&CHANGES.seq_key(320)).unwrap();
+
+    let settings = settings(root.join("work"));
+    let now = now_s() + 2.0 * DAY_S;
+    let passed = compactor::cycle(&store, &settings, now).unwrap();
+    assert_eq!((passed.through, passed.expired.clone(), passed.waiting), (300, vec![(1, 300)], false));
+    let read = compactor::cycle(&store, &settings, now).unwrap();
+    assert_eq!((read.through, read.expired.clone(), read.skipped.clone(), read.rows), (400, vec![(301, 304)], vec![320], 95));
+    assert_eq!(read.lag, Lag::CaughtUp);
+
+    assert_eq!(text_of(&store, "https://news.example/a-304"), None);
+    for i in [305, 319, 321, 400] {
+        assert_eq!(text_of(&store, &format!("https://news.example/a-{i}")), Some(format!("text {i}")));
+    }
+}
+
+#[test]
+fn a_long_gap_is_waited_on_while_the_file_after_it_is_new() {
+    let root = scratch("new-gap");
+    let store = log_of(&root, 200);
+    for seq in 2..=199u64 {
+        store.delete(&CHANGES.seq_key(seq)).unwrap();
+    }
+    let report = compactor::cycle(&store, &settings(root.join("work")), now_s()).unwrap();
+    assert_eq!((report.through, report.expired.clone(), report.waiting), (1, vec![], true));
+}
+
+#[test]
+fn a_new_file_missing_behind_its_number_still_fails_the_cycle() {
+    let root = scratch("lost-file");
+    let store = log_of(&root, 3);
+    store.delete("changes/dt=2026-10-08/2.parquet").unwrap();
+    let error = compactor::cycle(&store, &settings(root.join("work")), now_s()).unwrap_err();
+    assert!(format!("{error:#}").contains("change file 2"), "{error:#}");
+    assert_eq!(compactor::load_manifests(&store, "current/", 4).unwrap()[0].through_seq, 0);
+}
+
+#[test]
+fn a_log_expired_whole_leaves_the_state_as_it_is_and_new_files_are_read_after_it() {
+    let root = scratch("expired-whole");
+    let store = log_of(&root, 3);
+    let settings = settings(root.join("work"));
+    compactor::cycle(&store, &settings, now_s()).unwrap();
+    std::fs::remove_dir_all(root.join("bucket/changes")).unwrap();
+    let idle = compactor::cycle(&store, &settings, now_s()).unwrap();
+    assert_eq!((idle.through, idle.rows, idle.lag), (3, 0, Lag::CaughtUp));
+    assert_eq!(text_of(&store, "https://news.example/a-3").as_deref(), Some("text 3"));
+
+    let mut log = Log { store: LocalStore { root: root.join("bucket") }, next: 500 };
+    log.append(&[page("https://news.example/later", "2026-10-09T10:00:00+00:00", "t2", "later")]);
+    let later = now_s() + DAY_S;
+    compactor::cycle(&store, &settings, later).unwrap();
+    compactor::cycle(&store, &settings, later).unwrap();
+    assert_eq!(text_of(&store, "https://news.example/later").as_deref(), Some("later"));
+}
+
 #[test]
 fn a_removal_between_two_versions_holds_whichever_cycles_the_rows_land_in() {
     let root = scratch("removal-between");
