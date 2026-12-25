@@ -369,9 +369,10 @@ fn compact(once: bool, start_empty_at: Option<i64>) -> Result<()> {
             Err(error) => return Err(error),
         };
         println!(
-            "cycle: change files {}..{} of {latest}, {} rows into {} deltas, {} withdrawn, {} bases rewritten, {} deltas combined, {} files deleted in {:.1}s{}{}{}{}{}",
+            "cycle: change files {}..{} of {}, {} rows into {} deltas, {} withdrawn, {} bases rewritten, {} deltas combined, {} files deleted in {:.1}s{}{}{}{}{}",
             report.from,
             report.through,
+            latest.unwrap_or(report.through),
             report.rows,
             report.deltas,
             report.withdrawn,
@@ -399,6 +400,13 @@ fn compact(once: bool, start_empty_at: Option<i64>) -> Result<()> {
             compactor::Lag::Unknown(why) => eprintln!("warning: how far the compactor is behind is unknown: {why}"),
             _ => {}
         }
+        if !report.expired.is_empty() {
+            let runs: Vec<String> = report.expired.iter().map(|(first, last)| format!("{first}..{last}")).collect();
+            eprintln!("warning: change files expired before they were read, so their pages are not in the current state: {}", runs.join(", "));
+        }
+        if latest.is_none() {
+            eprintln!("warning: the change log holds no files: none was written yet, or every one expired");
+        }
         if bulk_latest > 0 {
             println!(
                 "cycle: bulk files {}..{} of {bulk_latest}, {} rows{}",
@@ -411,7 +419,7 @@ fn compact(once: bool, start_empty_at: Option<i64>) -> Result<()> {
         if once || stopped() {
             return Ok(());
         }
-        if (report.through >= latest || report.waiting) && (report.bulk_through >= bulk_latest || report.bulk_waiting) {
+        if (latest.is_none_or(|latest| report.through >= latest) || report.waiting) && (report.bulk_through >= bulk_latest || report.bulk_waiting) {
             pause((settings.every_s - started.elapsed().as_secs_f64()).max(COMPACT_RETRY_S as f64) as u64);
             if stopped() {
                 return Ok(());

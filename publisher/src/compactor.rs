@@ -203,6 +203,8 @@ pub struct Report {
     pub failed: Vec<String>,
     /// Numbers never written, passed over.
     pub skipped: Vec<i64>,
+    /// Runs of change files that expired before they were read, first and last number.
+    pub expired: Vec<(i64, i64)>,
     /// The cycle stopped at a number not written yet.
     pub waiting: bool,
     pub lag: Lag,
@@ -212,6 +214,17 @@ pub struct Report {
     pub bulk_skipped: Vec<i64>,
     /// The bulk read stopped at a number not written yet.
     pub bulk_waiting: bool,
+}
+
+impl Report {
+    /// Moves past change files `first` to `last`, which expired unread.
+    fn pass_expired(&mut self, first: i64, last: i64) {
+        match self.expired.last_mut() {
+            Some(run) if run.1 + 1 == first => run.1 = last,
+            _ => self.expired.push((first, last)),
+        }
+        self.through = last;
+    }
 }
 
 /// How far behind the change log the cycle left the current state.
@@ -407,11 +420,11 @@ pub fn latest_bulk(store: &dyn Store) -> Result<i64> {
     latest["seq"].as_i64().ok_or_else(|| anyhow!("{} has no seq", BULK.latest_key()))
 }
 
-/// The newest numbered change file.
-pub fn latest_seq(store: &dyn Store) -> Result<i64> {
-    let raw = store.get(&CHANGES.latest_key())?.ok_or_else(|| anyhow!("the change log has no {}", CHANGES.latest_key()))?;
+/// The newest numbered change file; None when the log holds none, as once every file of it expired.
+pub fn latest_seq(store: &dyn Store) -> Result<Option<i64>> {
+    let Some(raw) = store.get(&CHANGES.latest_key())? else { return Ok(None) };
     let latest: serde_json::Value = serde_json::from_slice(&raw)?;
-    latest["seq"].as_i64().ok_or_else(|| anyhow!("{} has no seq", CHANGES.latest_key()))
+    latest["seq"].as_i64().map(Some).ok_or_else(|| anyhow!("{} has no seq", CHANGES.latest_key()))
 }
 
 /// The change file numbered `seq`, None while its number is not written yet.
@@ -475,31 +488,57 @@ impl Spill {
     }
 }
 
-/// Later numbers looked at to tell a number never written from one on its way.
-const HOLE_LOOKAHEAD: i64 = 64;
+/// Numbers looked at one by one for the next file written; a longer gap is searched this far apart.
+const GAP_STRIDE: i64 = 64;
 
-/// Whether number `seq` will never be written: the next number written after it was written `wait_s` ago.
-fn never_written(store: &dyn Store, feed: &Feed, seq: i64, latest: i64, wait_s: f64, now: f64) -> Result<bool> {
-    for later in seq + 1..=latest.min(seq + HOLE_LOOKAHEAD) {
-        if let Some(at) = store.modified(&feed.seq_key(later as u64))? {
-            return Ok(now - at >= wait_s);
+/// A numbered file missing this long after its number was written expired; a newer one is an error.
+const EXPIRED_AFTER_S: f64 = 86_400.0;
+
+/// The first number after `seq` that is written, and when; None when none is up to `latest`.
+fn next_written(store: &dyn Store, feed: &Feed, seq: i64, latest: i64, threads: usize) -> Result<Option<(i64, f64)>> {
+    let written = |n: i64| -> Result<Option<(i64, f64)>> { Ok(store.modified(&feed.seq_key(n as u64))?.map(|at| (n, at))) };
+    for n in seq + 1..=latest.min(seq + GAP_STRIDE) {
+        if let Some(found) = written(n)? {
+            return Ok(Some(found));
         }
     }
-    Ok(false)
+    let probes: Vec<i64> = (seq + 2 * GAP_STRIDE..latest).step_by(GAP_STRIDE as usize).chain((latest > seq + GAP_STRIDE).then_some(latest)).collect();
+    for chunk in probes.chunks(threads.max(1) * 8) {
+        let Some((probe, _)) = each(chunk, threads, |&n| written(n))?.into_iter().flatten().next() else { continue };
+        // Two strides back, as the probe before may itself be a number never written.
+        let near: Vec<i64> = ((probe - 2 * GAP_STRIDE).max(seq) + 1..=probe).collect();
+        return Ok(each(&near, threads, |&n| written(n))?.into_iter().flatten().next());
+    }
+    Ok(None)
+}
+
+/// A numbered change file, as the compactor finds it.
+enum Found {
+    Rows(Vec<ChangeRow>),
+    Unwritten,
+    Expired,
+}
+
+fn read_change(store: &dyn Store, seq: i64, now: f64) -> Result<Found> {
+    let Some(key) = change_key(store, seq)? else { return Ok(Found::Unwritten) };
+    if let Some(file) = store.get(&key)? {
+        return Ok(Found::Rows(current::decode_changes(file, seq).with_context(|| format!("change file {seq} ({key})"))?));
+    }
+    match store.modified(&CHANGES.seq_key(seq as u64))? {
+        Some(numbered) if now - numbered < EXPIRED_AFTER_S => Err(anyhow!("change file {seq} ({key}) is numbered but missing")),
+        _ => Ok(Found::Expired),
+    }
 }
 
 /// How long ago the first change file numbered after `through` was written, `latest` being the newest number.
-fn unread_age(store: &dyn Store, through: i64, latest: i64, now: f64) -> Result<Lag> {
+fn unread_age(store: &dyn Store, through: i64, latest: i64, now: f64, threads: usize) -> Result<Lag> {
     if through >= latest {
         return Ok(Lag::CaughtUp);
     }
-    let last = latest.min(through + HOLE_LOOKAHEAD);
-    for seq in through + 1..=last {
-        if let Some(at) = store.modified(&CHANGES.seq_key(seq as u64))? {
-            return Ok(Lag::Behind((now - at).max(0.0)));
-        }
-    }
-    Ok(Lag::Unknown(format!("none of change files {}..={last} is numbered, the newest is {latest}", through + 1)))
+    Ok(match next_written(store, &CHANGES, through, latest, threads)? {
+        Some((_, at)) => Lag::Behind((now - at).max(0.0)),
+        None => Lag::Unknown(format!("none of change files {}..={latest} is numbered", through + 1)),
+    })
 }
 
 /// What `write_files` wrote.
@@ -661,7 +700,7 @@ fn read_bulk(store: &dyn Store, settings: &Settings, manifests: &[Manifest], spi
         for (&seq, rows) in chunk.iter().zip(decoded) {
             let rows = match rows {
                 Some(rows) => rows,
-                None if never_written(store, &BULK, seq, latest, settings.hole_wait_s, now)? => {
+                None if next_written(store, &BULK, seq, latest, settings.threads)?.is_some_and(|(_, at)| now - at >= settings.hole_wait_s) => {
                     report.bulk_skipped.push(seq);
                     report.bulk_through = seq;
                     continue;
@@ -695,28 +734,34 @@ pub fn cycle(store: &dyn Store, settings: &Settings, now: f64) -> Result<Report>
     let mut manifests = load_manifests(store, prefix, settings.threads)?;
     let mut withdrawn = load_withdrawn(store, prefix)?;
     let from = manifests.iter().map(|m| m.through_seq).min().unwrap_or(0) + 1;
-    let latest = latest_seq(store)?;
+    let latest = latest_seq(store)?.unwrap_or(from - 1);
     let mut report = Report { from, through: from - 1, ..Report::default() };
     let mut spill = Spill::new(&settings.work.join("spill"), settings.spill_bytes)?;
     let wanted: Vec<i64> = (from..=latest.min(from + settings.files_per_cycle - 1)).collect();
     'read: for chunk in wanted.chunks(settings.threads.max(1) * 2) {
-        let decoded = each(chunk, settings.threads, |&seq| -> Result<Option<Vec<ChangeRow>>> {
-            let Some(key) = change_key(store, seq)? else { return Ok(None) };
-            let file = store.get(&key)?.ok_or_else(|| anyhow!("change file {seq} ({key}) is numbered but missing"))?;
-            Ok(Some(current::decode_changes(file, seq).with_context(|| format!("change file {seq} ({key})"))?))
-        })?;
-        for (&seq, rows) in chunk.iter().zip(decoded) {
-            let rows = match rows {
-                Some(rows) => rows,
-                None if never_written(store, &CHANGES, seq, latest, settings.hole_wait_s, now)? => {
-                    report.skipped.push(seq);
-                    report.through = seq;
+        let decoded = each(chunk, settings.threads, |&seq| read_change(store, seq, now))?;
+        for (&seq, found) in chunk.iter().zip(decoded) {
+            let rows = match found {
+                Found::Rows(rows) => rows,
+                Found::Expired => {
+                    report.pass_expired(seq, seq);
                     continue;
                 }
-                None => {
-                    report.waiting = true;
-                    break 'read;
-                }
+                Found::Unwritten => match next_written(store, &CHANGES, seq, latest, settings.threads)? {
+                    Some((next, at)) if now - at >= settings.hole_wait_s => {
+                        if next - seq > GAP_STRIDE {
+                            report.pass_expired(seq, next - 1);
+                            break 'read;
+                        }
+                        report.skipped.push(seq);
+                        report.through = seq;
+                        continue;
+                    }
+                    _ => {
+                        report.waiting = true;
+                        break 'read;
+                    }
+                },
             };
             for row in rows {
                 let (shard, row) = match row {
@@ -794,7 +839,7 @@ pub fn cycle(store: &dyn Store, settings: &Settings, now: f64) -> Result<Report>
         eprintln!("{} retired files not deleted, kept to try again; the first: {failure}", report.delete_failed);
     }
     each(&manifests, settings.threads, |manifest| store.put(&manifest_key(prefix, manifest.shard), Bytes::from(serde_json::to_vec(manifest)?)))?;
-    report.lag = unread_age(store, through, latest, now).unwrap_or_else(|error| Lag::Unknown(format!("{error:#}")));
+    report.lag = unread_age(store, through, latest, now, settings.threads).unwrap_or_else(|error| Lag::Unknown(format!("{error:#}")));
 
     let merged_everywhere = manifests.iter().map(|m| m.merged_through).min().unwrap_or(0);
     let before = withdrawn.tasks.len();
