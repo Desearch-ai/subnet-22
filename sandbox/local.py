@@ -12,7 +12,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 REDIS_IMAGE = "redis:7-alpine"
-MINIO_IMAGE = "quay.io/minio/minio:latest"
+# Versity S3 Gateway v1.12.0 (Apache-2.0, github.com/versity/versitygw), pinned by digest:
+# the multi-arch index, so amd64 and arm64 hosts pull the same release without a login.
+STORAGE_IMAGE = (
+    "versity/versitygw"
+    "@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158"
+)
+STORAGE_HEALTH = "/health"
 API_IMAGE = "desearch-sandbox-task-api"
 API_DOCKERFILE = "task-api/Dockerfile"
 API_SOURCES = (
@@ -120,7 +126,7 @@ def build_image() -> str:
 
 
 def start_storage(ports: Ports, run_dir: Path) -> None:
-    """MinIO holds the network every container shares, so 127.0.0.1 means the same inside and out."""
+    """Storage holds the network every container shares, so 127.0.0.1 means the same inside and out."""
     stop_containers()
     (run_dir / "minio").mkdir(parents=True, exist_ok=True)
     published = [
@@ -132,17 +138,21 @@ def start_storage(ports: Ports, run_dir: Path) -> None:
         [
             *[flag for port in published for flag in ("-p", port)],
             "-e",
-            f"MINIO_ROOT_USER={MINIO_USER}",
+            f"ROOT_ACCESS_KEY_ID={MINIO_USER}",
             "-e",
-            f"MINIO_ROOT_PASSWORD={MINIO_PASSWORD}",
+            f"ROOT_SECRET_ACCESS_KEY={MINIO_PASSWORD}",
             "-v",
             f"{run_dir / 'minio'}:/data",
-            MINIO_IMAGE,
-            "server",
-            "/data",
-            "--address",
+            STORAGE_IMAGE,
+            "--port",
             f":{ports.minio}",
+            # boto3 and the task API sign for region "auto", as on R2.
+            "--allow-any-region",
+            "--health",
+            STORAGE_HEALTH,
             "--quiet",
+            "posix",
+            "/data",
         ],
     )
     docker_run(
