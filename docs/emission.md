@@ -3,6 +3,9 @@
 Miners are paid for verified work, in proportion to how much of it they deliver compared with every
 other miner. This page explains how that share is worked out and what raises it.
 
+> **Crawling rewards are currently paused** ([announcement](https://x.com/desearch_ai/status/2135761261279478202)). While the pause lasts, crawl
+> uploads earn nothing; the crawling rules below describe how they are paid when crawling rewards are on.
+
 ## How weights are set
 
 Every validator works out the weights itself, from the public uploads bucket. It reads the log of

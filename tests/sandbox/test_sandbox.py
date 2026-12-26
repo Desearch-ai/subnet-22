@@ -74,7 +74,17 @@ def test_every_container_shares_the_storage_network_and_has_a_memory_cap(
     minio = runs[local.MINIO]
     published = [minio[i + 1] for i, flag in enumerate(minio) if flag == "-p"]
     assert published == [f"127.0.0.1:{p}:{p}" for p in (19000, 19001, 19002)]
-    assert minio[-4:] == ["/data", "--address", ":19002", "--quiet"]
+    assert minio[minio.index(local.STORAGE_IMAGE) + 1 :] == [
+        "--port",
+        ":19002",
+        "--allow-any-region",
+        "--health",
+        "/health",
+        "--quiet",
+        "posix",
+        "/data",
+    ]
+    assert "@sha256:" in local.STORAGE_IMAGE, "the storage image is pinned by digest"
     for name in (local.REDIS, local.API):
         assert f"container:{local.MINIO}" in runs[name]
         assert "-p" not in runs[name]
