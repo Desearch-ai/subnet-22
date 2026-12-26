@@ -13,6 +13,10 @@ miner.
 
 It needs no registration and no TAO: any wallet works, registered or not.
 
+> **Crawling rewards are currently paused** ([announcement](https://x.com/desearch_ai/status/2135761261279478202)). You can still test a crawl miner
+> here, but on mainnet crawl tasks earn nothing while the pause lasts. The pay the sandbox prints for
+> crawling is what the rules would pay with crawling rewards on.
+
 ## Requirements
 
 - [Docker](https://docs.docker.com/get-docker/), running. Redis, storage and the task API run in
