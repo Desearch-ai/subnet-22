@@ -9,6 +9,9 @@ Subnet 22 builds Desearch's web index. Miners do its work in two kinds of tasks,
 part of the emission: 20% for crawling, 50% for embedding, and 30% burned. A part no miner earns is
 burned too.
 
+> **Crawling rewards are currently paused** ([announcement](https://x.com/desearch_ai/status/2135761261279478202)). Crawl tasks earn nothing while
+> the pause lasts.
+
 - **Crawl tasks:**
   - A task is up to 1,000 URLs from the task API.
   - The miner fetches every page through its own proxies, extracts the text with the shared
