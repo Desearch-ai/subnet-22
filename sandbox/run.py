@@ -183,7 +183,7 @@ class Sandbox:
         await self.wait_healthy()
 
     async def storage_ready(self) -> bool:
-        url = f"http://127.0.0.1:{self.ports.minio}/minio/health/live"
+        url = f"http://127.0.0.1:{self.ports.minio}{local.STORAGE_HEALTH}"
         async with aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=2)
         ) as http:
